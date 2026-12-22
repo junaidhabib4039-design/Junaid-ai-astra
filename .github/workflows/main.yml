@@ -18,10 +18,19 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Find Android project folder
+      - name: Find project folder (unzips the project ZIP if needed)
         id: find
         run: |
           F=$(find . -name settings.gradle.kts -not -path './.git/*' | head -n 1)
+          if [ -z "$F" ]; then
+            Z=$(find . -maxdepth 2 -name '*.zip' -not -path './.git/*' | head -n 1)
+            if [ -n "$Z" ]; then
+              echo "Project ZIP found: $Z. Extracting."
+              mkdir -p _project
+              unzip -q -o "$Z" -d _project
+              F=$(find _project -name settings.gradle.kts | head -n 1)
+            fi
+          fi
           if [ -z "$F" ]; then
             echo "settings.gradle.kts not found. Repo files:"
             find . -maxdepth 3 -not -path './.git/*' | head -60
@@ -30,8 +39,11 @@ jobs:
           echo "dir=$(dirname "$F")" >> "$GITHUB_OUTPUT"
           echo "Project folder: $(dirname "$F")"
 
-      - name: Accept Android SDK licenses
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - name: Install Android SDK packages
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
